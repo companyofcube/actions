@@ -1,0 +1,38 @@
+name: "Approve Renovate PR"
+description: "Approve a Renovate pull request labeled for automerge (Gitea API)"
+inputs:
+  token:
+    description: "Token of the approver account (must differ from the PR author)"
+    required: true
+  bot-login:
+    description: "Login of the Renovate bot that opens the PRs"
+    required: false
+    default: "renovate"
+  label:
+    description: "Label that must be present on the PR"
+    required: false
+    default: "automerge"
+runs:
+  using: "composite"
+  steps:
+    - name: Approve
+      if: >-
+        github.event.pull_request.user.login == inputs.bot-login &&
+        github.event.sender.login == inputs.bot-login
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        LABEL: ${{ inputs.label }}
+        API: ${{ github.server_url }}/api/v1
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        LABELS=$(curl --fail-with-body -sS -H "Authorization: token $TOKEN" "$API/repos/$REPO/pulls/$PR" \
+          | jq -r '[.labels[].name] | join(",")')
+        case ",$LABELS," in *",$LABEL,"*) ;; *) exit 0;; esac
+        curl --fail-with-body -sS -X POST \
+          -H "Authorization: token $TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"event\":\"APPROVED\",\"commit_id\":\"$SHA\"}" \
+          "$API/repos/$REPO/pulls/$PR/reviews"
