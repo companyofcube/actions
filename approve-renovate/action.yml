@@ -28,8 +28,9 @@ runs:
         PR: ${{ github.event.pull_request.number }}
         SHA: ${{ github.event.pull_request.head.sha }}
       run: |
-        LABELS=$(curl --fail-with-body -sS -H "Authorization: token $TOKEN" "$API/repos/$REPO/pulls/$PR" \
-          | jq -r '[.labels[].name] | join(",")')
+        PR_JSON=$(curl --fail-with-body -sS -H "Authorization: token $TOKEN" "$API/repos/$REPO/pulls/$PR")
+        [ "$(jq -r .state <<<"$PR_JSON")" = "open" ] || exit 0
+        LABELS=$(jq -r '[.labels[].name] | join(",")' <<<"$PR_JSON")
         case ",$LABELS," in *",$LABEL,"*) ;; *) exit 0;; esac
         curl --fail-with-body -sS -X POST \
           -H "Authorization: token $TOKEN" \
